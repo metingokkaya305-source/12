@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Voxel EduEngine — Modüler 3D Açık Dünya İskeleti</title>
+  <style>
+    :root {
+      --hud-bg: rgba(15, 23, 42, 0.55);
+      --hud-border: rgba(255, 255, 255, 0.25);
+      --hud-accent: #38bdf8;
+      --hud-active: #facc15;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #87ceeb;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+    }
+
+    /* --- Nişangah (Crosshair) --- */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 18px;
+      height: 18px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 10;
+    }
+    #crosshair::before, #crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+    }
+    #crosshair::before { top: 8px; left: 0; width: 18px; height: 2px; }
+    #crosshair::after { left: 8px; top: 0; width: 2px; height: 18px; }
+
+    /* --- Üst Bilgi / Debug & Mod Çubuğu --- */
+    #top-bar {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .hud-pill {
+      pointer-events: auto;
+      background: var(--hud-bg);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--hud-border);
+      color: #fff;
+      padding: 6px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .hud-btn-small {
+      background: var(--hud-bg);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--hud-border);
+      color: #fff;
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .hud-btn-small:active {
+      transform: scale(0.96);
+    }
+
+    /* --- Alt Blok Seçim Çubuğu (Hotbar) --- */
+    #hotbar {
+      position: fixed;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 6px;
+      padding: 6px;
+      background: var(--hud-bg);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--hud-border);
+      border-radius: 14px;
+      z-index: 25;
+    }
+
+    .hotbar-slot {
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      background: rgba(0, 0, 0, 0.3);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.1s, border-color 0.1s;
+    }
+
+    .hotbar-slot.active {
+      border-color: var(--hud-active);
+      background: rgba(250, 204, 21, 0.2);
+      transform: translateY(-2px);
+    }
+
+    .slot-swatch {
+      width: 22px;
+      height: 22px;
+      border-radius: 4px;
+      border: 1px solid rgba(0,0,0,0.4);
+      margin-bottom: 2px;
+    }
+
+    .slot-label {
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+
+    .slot-key {
+      position: absolute;
+      top: 2px;
+      left: 5px;
+      font-size: 9px;
+      opacity: 0.7;
+    }
+
+    /* --- Mobil / Tablet Kontrolleri (Yatay Mod Uyumlu) --- */
+    #mobile-controls {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+      display: none;
+    }
+    #mobile-controls.visible {
+      display: block;
+    }
+
+    /* Sol Şeffaf Joystick */
+    #joystick-zone {
+      position: absolute;
+      left: max(22px, env(safe-area-inset-left));
+      bottom: max(22px, env(safe-area-inset-bottom));
+      width: 136px;
+      height: 136px;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #joystick-base {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.14);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      backdrop-filter: blur(4px);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #joystick-knob {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.55);
+      border: 2px solid #fff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+      transform: translate(0px, 0px);
+      transition: transform 0.04s linear;
+    }
+
+    /* Sağ Bakış Dokunma Alanı */
+    #look-zone {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 55%;
+      height: 100%;
+      pointer-events: auto;
+      z-index: 1;
+    }
+
+    /* Sağ Aksiyon Butonları */
+    #action-buttons {
+      position: absolute;
+      right: max(24px, env(safe-area-inset-right));
+      bottom: max(24px, env(safe-area-inset-bottom));
+      display: grid;
+      grid-template-columns: repeat(2, 62px);
+      grid-template-rows: repeat(2, 62px);
+      gap: 12px;
+      pointer-events: auto;
+      z-index: 2;
+    }
+
+    .touch-btn {
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.45);
+      border: 2px solid rgba(255, 255, 255, 0.4);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+    .touch-btn:active {
+      background: rgba(56, 189, 248, 0.55);
+      transform: scale(0.93);
+    }
+    .touch-btn.jump-btn {
+      grid-column: 2;
+      grid-row: 2;
+      background: rgba(56, 189, 248, 0.35);
+    }
+    .touch-btn.break-btn {
+      grid-column: 1;
+      grid-row: 2;
+      background: rgba(239, 68, 68, 0.38);
+    }
+    .touch-btn.place-btn {
+      grid-column: 2;
+      grid-row: 1;
+      background: rgba(34, 197, 94, 0.38);
+    }
+
+    /* --- PC Başlangıç / PointerLock Ekranı --- */
+    #desktop-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 40;
+      color: #fff;
+      text-align: center;
+      padding: 20px;
+    }
+    #desktop-overlay.hidden {
+      display: none;
+    }
+    .overlay-card {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 18px;
+      padding: 24px 32px;
+      max-width: 440px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+    }
+    .overlay-card h1 {
+      margin: 0 0 10px;
+      font-size: 22px;
+    }
+    .overlay-card p {
+      margin: 0 0 18px;
+      font-size: 13px;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+    .start-btn {
+      background: #38bdf8;
+      color: #0f172a;
+      border: none;
+      padding: 12px 26px;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* --- Dikey Ekran Uyarısı (Mobil/Tablet Yatay Mod Teşviki) --- */
+    #portrait-warning {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.92);
+      color: #fff;
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      font-size: 16px;
+    }
+    @media (hover: none) and (pointer: coarse) and (orientation: portrait) {
+      #portrait-warning {
+        display: flex;
+      }
+    }
+
+    /* --- Gelecek Eğitim Kapısı Modal İskeleti --- */
+    #edu-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(6px);
+      z-index: 60;
+      align-items: center;
+      justify-content: center;
+    }
+    #edu-modal.open {
+      display: flex;
+    }
+    .edu-card {
+      background: #1e293b;
+      border: 2px solid #38bdf8;
+      border-radius: 16px;
+      padding: 22px;
+      color: #fff;
+      max-width: 360px;
+      width: 90%;
+      text-align: center;
+    }
+  </style>
+
+  <!-- Three.js CDN Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <canvas id="game-canvas"></canvas>
+  <div id="crosshair"></div>
+
+  <!-- Üst Bilgi Barı -->
+  <div id="top-bar">
+    <div id="debug-info" class="hud-pill">Yükleniyor...</div>
+    <div class="top-actions">
+      <button id="toggle-touch-btn" class="hud-btn-small">Dokunmatik HUD</button>
+      <button id="test-edu-btn" class="hud-btn-small">Eğitim Kapısı (Hook)</button>
+    </div>
+  </div>
+
+  <!-- Blok Seçim Çubuğu -->
+  <div id="hotbar"></div>
+
+  <!-- Mobil / Tablet Yatay Kontroller -->
+  <div id="mobile-controls">
+    <div id="joystick-zone">
+      <div id="joystick-base">
+        <div id="joystick-knob"></div>
+      </div>
+    </div>
+    <div id="look-zone"></div>
+    <div id="action-buttons">
+      <button id="btn-place" class="touch-btn place-btn">Koy</button>
+      <button id="btn-break" class="touch-btn break-btn">Kır</button>
+      <button id="btn-jump" class="touch-btn jump-btn">Zıpla</button>
+    </div>
+  </div>
+
+  <!-- PC Başlangıç Katmanı -->
+  <div id="desktop-overlay">
+    <div class="overlay-card">
+      <h1>Voxel EduEngine v0.1</h1>
+      <p>
+        <strong>PC:</strong> WASD hareket, Boşluk zıplama, Sol Tık blok kırma, Sağ Tık blok koyma, 1-4 blok seçimi.<br>
+        <strong>Tablet/Telefon:</strong> Sol joystick ile yürüme, sağ ekran sürükleme ile bakış, sağ butonlarla aksiyon.
+      </p>
+      <button id="start-btn" class="start-btn">Dünyaya Gir</button>
+    </div>
+  </div>
+
+  <!-- Dikey Ekran Uyarısı -->
+  <div id="portrait-warning">
+    En iyi deneyim için lütfen cihazınızı yatay (landscape) konuma çevirin.
+  </div>
+
+  <!-- Eğitim Modülü Modal İskeleti (Placeholder) -->
+  <div id="edu-modal">
+    <div class="edu-card">
+      <h3 id="edu-title">Eğitim Kapısı (Önizleme)</h3>
+      <p id="edu-question">Matematik / İngilizce modülü buraya entegre edilecektir.</p>
+      <button id="edu-close-btn" class="start-btn">Kapat</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    /* =========================================================================
+     * 1. SABİTLER VE BLOK TANIMLARI
+     * ========================================================================= */
+    const CHUNK_SIZE = 16;
+    const CHUNK_HEIGHT = 32;
+    const SEA_LEVEL = 9;
+    const RENDER_DISTANCE = 2; // Oyuncu etrafında (2*2+1)^2 = 25 chunk
+
+    const BLOCKS = {
+      AIR:   0,
+      GRASS: 1,
+      DIRT:  2,
+      STONE: 3,
+      WATER: 4,
+      GATE:  5  // İleride Eğitim Kapısı blokları için ayrılmış tip
+    };
+
+    const BLOCK_META = {
+      [BLOCKS.GRASS]: { name: 'Çimen',  color: '#4ade80', solid: true,  transparent: false, tiles: { top: 0, bottom: 2, side: 1 } },
+      [BLOCKS.DIRT]:  { name: 'Toprak', color: '#92400e', solid: true,  transparent: false, tiles: { top: 2, bottom: 2, side: 2 } },
+      [BLOCKS.STONE]: { name: 'Taş',    color: '#94a3b8', solid: true,  transparent: false, tiles: { top: 3, bottom: 3, side: 3 } },
+      [BLOCKS.WATER]: { name: 'Su',     color: '#38bdf8', solid: false, transparent: true,  tiles: { top: 4, bottom: 4, side: 4 } },
+      [BLOCKS.GATE]:  { name: 'Kapı',   color: '#a855f7', solid: true,  transparent: false, tiles: { top: 5, bottom: 5, side: 5 } }
+    };
+
+    /* =========================================================================
+     * 2. EVENT BUS (Eklenti, Multiplayer ve Eğitim Modülleri İçin Omurga)
+     * ========================================================================= */
+    class EventBus {
+      constructor() {
+        this.listeners = new Map();
+      }
+      on(event, callback) {
+        if (!this.listeners.has(event)) this.listeners.set(event, new Set());
+        this.listeners.get(event).add(callback);
+        return () => this.off(event, callback);
+      }
+      off(event, callback) {
+        this.listeners.get(event)?.delete(callback);
+      }
+      emit(event, payload) {
+        this.listeners.get(event)?.forEach(cb => cb(payload));
+      }
+    }
+
+    /* =========================================================================
+     * 3. PROSEDÜREL TEXTURE ATLAS (16x16 Piksel Sanat - Harici Dosya Gerektirmez)
+     * ========================================================================= */
+    class TextureAtlas {
+      constructor() {
+        this.tileCountX = 4;
+        this.tileCountY = 4;
+        this.tileSize = 16;
+        this.canvas = document.createElement('canvas');
+        this.canvas.width = this.tileCountX * this.tileSize;
+        this.canvas.height = this.tileCountY * this.tileSize;
+        this.ctx = this.canvas.getContext('2d');
+
+        this._generateTiles();
+
+        this.texture = new THREE.CanvasTexture(this.canvas);
+        this.texture.colorSpace = THREE.SRGBColorSpace;
+        this.texture.magFilter = THREE.NearestFilter;
+        this.texture.minFilter = THREE.NearestFilter;
+        this.texture.generateMipmaps = false;
+
+        this.opaqueMaterial = new THREE.MeshLambertMaterial({
+          map: this.texture,
+          vertexColors: true
+        });
+
+        this.waterMaterial = new THREE.MeshLambertMaterial({
+          map: this.texture,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false
+        });
+      }
+
+      _drawNoiseTile(tileIdx, baseColors, customFn = null) {
+        const col = tileIdx % this.tileCountX;
+        const row = Math.floor(tileIdx / this.tileCountX);
+        const ox = col * this.tileSize;
+        const oy = row * this.tileSize;
+
+        for (let y = 0; y < this.tileSize; y++) {
+          for (let x = 0; x < this.tileSize; x++) {
+            const hash = Math.abs(Math.sin((x + ox) * 12.9898 + (y + oy) * 78.233) * 43758.5453);
+            const c = baseColors[Math.floor((hash % 1) * baseColors.length)];
+            this.ctx.fillStyle = c;
+            this.ctx.fillRect(ox + x, oy + y, 1, 1);
+          }
+        }
+        if (customFn) customFn(this.ctx, ox, oy, this.tileSize);
+      }
+
+      _generateTiles() {
+        // Tile 0: Çimen Üst
+        this._drawNoiseTile(0, ['#4ead42', '#5cc44e', '#449e39', '#67d158']);
+
+        // Tile 1: Çimen Yan (Üstü yeşil, altı toprak)
+        this._drawNoiseTile(1, ['#7a5230', '#6b4728', '#8a5d37', '#5d3c21'], (ctx, ox, oy, s) => {
+          for (let x = 0; x < s; x++) {
+            const depth = 3 + (x % 3 === 0 ? 2 : x % 2);
+            for (let y = 0; y < depth; y++) {
+              ctx.fillStyle = y === depth - 1 ? '#449e39' : '#5cc44e';
+              ctx.fillRect(ox + x, oy + y, 1, 1);
+            }
+          }
+        });
+
+        // Tile 2: Toprak
+        this._drawNoiseTile(2, ['#7a5230', '#6b4728', '#8a5d37', '#5d3c21']);
+
+        // Tile 3: Taş
+        this._drawNoiseTile(3, ['#7f8c8d', '#95a5a6', '#707b7c', '#85929e']);
+
+        // Tile 4: Su
+        this._drawNoiseTile(4, ['#2980b9', '#3498db', '#2e86c1', '#5dade2']);
+
+        // Tile 5: Eğitim Kapısı Bloğu (Çerçeveli mistik blok)
+        this._drawNoiseTile(5, ['#7e22ce', '#9333ea', '#6b21a8'], (ctx, ox, oy, s) => {
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(ox + 1, oy + 1, s - 2, s - 2);
+        });
+      }
+
+      getUVs(tileIdx) {
+        const col = tileIdx % this.tileCountX;
+        const row = Math.floor(tileIdx / this.tileCountX);
+        const pad = 0.002; // Piksel kenar taşmasını önler
+        const u0 = col / this.tileCountX + pad;
+        const u1 = (col + 1) / this.tileCountX - pad;
+        const v1 = 1.0 - (row / this.tileCountY) - pad;
+        const v0 = 1.0 - ((row + 1) / this.tileCountY) + pad;
+        return { u0, u1, v0, v1 };
+      }
+    }
+
+    /* =========================================================================
+     * 4. HAFİF GÜRÜLTÜ ÜRETECİ (Deterministik Arazi Oluşumu)
+     * ========================================================================= */
+    class TerrainNoise {
+      constructor(seed = 1337) {
+        this.seed = seed;
+      }
+      _hash2D(x, z) {
+        const n = Math.sin(x * 127.1 + z * 311.7 + this.seed * 74.7) * 43758.5453123;
+        return n - Math.floor(n);
+      }
+      _smoothNoise(x, z) {
+        const ix = Math.floor(x);
+        const iz = Math.floor(z);
+        const fx = x - ix;
+        const fz = z - iz;
+        const ux = fx * fx * (3 - 2 * fx);
+        const uz = fz * fz * (3 - 2 * fz);
+
+        const a = this._hash2D(ix, iz);
+        const b = this._hash2D(ix + 1, iz);
+        const c = this._hash2D(ix, iz + 1);
+        const d = this._hash2D(ix + 1, iz + 1);
+
+        return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+      }
+      fbm(x, z, octaves = 3) {
+        let value = 0;
+        let amp = 0.5;
+        let freq = 1;
+        for (let i = 0; i < octaves; i++) {
+          value += amp * this._smoothNoise(x * freq, z * freq);
+          freq *= 2.02;
+          amp *= 0.5;
+        }
+        return value;
+      }
+    }
+
+    /* =========================================================================
+     * 5. CHUNK VE DÜNYA YÖNETİMİ (Face Culling + Merged BufferGeometry)
+     * ========================================================================= */
+    const FACES = [
+      // Üst (+Y)
+      { dir: [0, 1, 0],  shade: 1.00, role: 'top',    corners: [[0,1,1],[1,1,1],[1,1,0],[0,1,0]] },
+      // Alt (-Y)
+      { dir: [0, -1, 0], shade: 0.55, role: 'bottom', corners: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]] },
+      // Ön (+Z)
+      { dir: [0, 0, 1],  shade: 0.86, role: 'side',   corners: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]] },
+      // Arka (-Z)
+      { dir: [0, 0, -1], shade: 0.80, role: 'side',   corners: [[1,0,0],[0,0,0],[0,1,0],[1,1,0]] },
+      // Sağ (+X)
+      { dir: [1, 0, 0],  shade: 0.74, role: 'side',   corners: [[1,0,1],[1,0,0],[1,1,0],[1,1,1]] },
+      // Sol (-X)
+      { dir: [-1, 0, 0], shade: 0.74, role: 'side',   corners: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]] }
+    ];
+
+    class Chunk {
+      constructor(cx, cz, world) {
+        this.cx = cx;
+        this.cz = cz;
+        this.world = world;
+        this.data = new Uint8Array(CHUNK_SIZE * CHUNK_HEIGHT * CHUNK_SIZE);
+        this.opaqueMesh = null;
+        this.waterMesh = null;
+        this.dirty = true;
+      }
+
+      _idx(x, y, z) {
+        return x + z * CHUNK_SIZE + y * CHUNK_SIZE * CHUNK_SIZE;
+      }
+
+      getBlock(x, y, z) {
+        if (x < 0 || x >= CHUNK_SIZE || y < 0 || y >= CHUNK_HEIGHT || z < 0 || z >= CHUNK_SIZE) {
+          return BLOCKS.AIR;
+        }
+        return this.data[this._idx(x, y, z)];
+      }
+
+      setBlock(x, y, z, id) {
+        if (x < 0 || x >= CHUNK_SIZE || y < 0 || y >= CHUNK_HEIGHT || z < 0 || z >= CHUNK_SIZE) return;
+        this.data[this._idx(x, y, z)] = id;
+        this.dirty = true;
+      }
+
+      generateTerrain(noise) {
+        const wxBase = this.cx * CHUNK_SIZE;
+        const wzBase = this.cz * CHUNK_SIZE;
+
+        for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+          for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+            const wx = wxBase + lx;
+            const wz = wzBase + lz;
+
+            const n = noise.fbm(wx * 0.035, wz * 0.035, 3);
+            const height = Math.floor(6 + n * 14); // 6 .. 20 arası yükseklik
+
+            for (let y = 0; y < CHUNK_HEIGHT; y++) {
+              let block = BLOCKS.AIR;
+              if (y === 0) {
+                block = BLOCKS.STONE;
+              } else if (y < height - 3) {
+                block = BLOCKS.STONE;
+              } else if (y < height) {
+                block = BLOCKS.DIRT;
+              } else if (y === height) {
+                block = height <= SEA_LEVEL ? BLOCKS.DIRT : BLOCKS.GRASS;
+              } else if (y <= SEA_LEVEL) {
+                block = BLOCKS.WATER;
+              }
+
+              // Örnek Eğitim Kapısı yerleşimi (Dünya merkezine yakın bir platformda)
+              if (wx === 4 && wz === 4 && y === height + 1) {
+                block = BLOCKS.GATE;
+              }
+
+              this.data[this._idx(lx, y, lz)] = block;
+            }
+          }
+        }
+        this.dirty = true;
+      }
+
+      rebuildMesh(atlas, scene) {
+        this.dispose(scene);
+
+        const opaqueBuf = { pos: [], norm: [], uv: [], col: [], idx: [] };
+        const waterBuf  = { pos: [], norm: [], uv: [], col: [], idx: [] };
+
+        const wxBase = this.cx * CHUNK_SIZE;
+        const wzBase = this.cz * CHUNK_SIZE;
+
+        for (let y = 0; y < CHUNK_HEIGHT; y++) {
+          for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+            for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+              const blockId = this.data[this._idx(lx, y, lz)];
+              if (blockId === BLOCKS.AIR) continue;
+
+              const meta = BLOCK_META[blockId];
+              const isWater = blockId === BLOCKS.WATER;
+              const buf = isWater ? waterBuf : opaqueBuf;
+
+              for (const face of FACES) {
+                const nx = wxBase + lx + face.dir[0];
+                const ny = y + face.dir[1];
+                const nz = wzBase + lz + face.dir[2];
+
+                const neighborId = this.world.getBlock(nx, ny, nz);
+                // Face culling: Komşu katı ise yüzeyi çizme
+                if (isWater) {
+                  if (neighborId === BLOCKS.WATER || (neighborId !== BLOCKS.AIR && !BLOCK_META[neighborId]?.transparent)) {
+                    continue;
+                  }
+                } else {
+                  if (neighborId !== BLOCKS.AIR && !BLOCK_META[neighborId]?.transparent) {
+                    continue;
+                  }
+                }
+
+                const vOffset = buf.pos.length / 3;
+                const tileIdx = meta.tiles[face.role];
+                const { u0, u1, v0, v1 } = atlas.getUVs(tileIdx);
+
+                // Su bloğu üst yüzeyi hafifçe alçak görünür (Minecraft stili)
+                const yTopAdjust = (isWater && face.role === 'top') ? -0.12 : 0;
+
+                for (let i = 0; i < 4; i++) {
+                  const c = face.corners[i];
+                  const py = c[1] === 1 ? y + c[1] + yTopAdjust : y + c[1];
+                  buf.pos.push(wxBase + lx + c[0], py, wzBase + lz + c[2]);
+                  buf.norm.push(face.dir[0], face.dir[1], face.dir[2]);
+                  buf.col.push(face.shade, face.shade, face.shade);
+                }
+
+                buf.uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+                buf.idx.push(
+                  vOffset, vOffset + 1, vOffset + 2,
+                  vOffset, vOffset + 2, vOffset + 3
+                );
+              }
+            }
+          }
+        }
+
+        if (opaqueBuf.idx.length > 0) {
+          this.opaqueMesh = this._createMesh(opaqueBuf, atlas.opaqueMaterial);
+          scene.add(this.opaqueMesh);
+        }
+        if (waterBuf.idx.length > 0) {
+          this.waterMesh = this._createMesh(waterBuf, atlas.waterMaterial);
+          scene.add(this.waterMesh);
+        }
+
+        this.dirty = false;
+      }
+
+      _createMesh(buf, material) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(buf.norm, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uv, 2));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(buf.col, 3));
+        geo.setIndex(buf.idx);
+        geo.computeBoundingSphere();
+        return new THREE.Mesh(geo, material);
+      }
+
+      dispose(scene) {
+        if (this.opaqueMesh) {
+          scene.remove(this.opaqueMesh);
+          this.opaqueMesh.geometry.dispose();
+          this.opaqueMesh = null;
+        }
+        if (this.waterMesh) {
+          scene.remove(this.waterMesh);
+          this.waterMesh.geometry.dispose();
+          this.waterMesh = null;
+        }
+      }
+    }
+
+    class World {
+      constructor(scene, atlas, eventBus) {
+        this.scene = scene;
+        this.atlas = atlas;
+        this.eventBus = eventBus;
+        this.noise = new TerrainNoise(2026);
+        this.chunks = new Map();
+      }
+
+      _key(cx, cz) {
+        return `${cx},${cz}`;
+      }
+
+      getChunk(cx, cz) {
+        return this.chunks.get(this._key(cx, cz));
+      }
+
+      getBlock(wx, wy, wz) {
+        if (wy < 0 || wy >= CHUNK_HEIGHT) return BLOCKS.AIR;
+        const cx = Math.floor(wx / CHUNK_SIZE);
+        const cz = Math.floor(wz / CHUNK_SIZE);
+        const chunk = this.getChunk(cx, cz);
+        if (!chunk) return BLOCKS.AIR;
+        const lx = ((wx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+        const lz = ((wz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+        return chunk.getBlock(lx, Math.floor(wy), lz);
+      }
+
+      setBlock(wx, wy, wz, id, fromNetwork = false) {
+        if (wy < 1 || wy >= CHUNK_HEIGHT) return false;
+        const ix = Math.floor(wx);
+        const iy = Math.floor(wy);
+        const iz = Math.floor(wz);
+
+        const cx = Math.floor(ix / CHUNK_SIZE);
+        const cz = Math.floor(iz / CHUNK_SIZE);
+        const chunk = this.getChunk(cx, cz);
+        if (!chunk) return false;
+
+        const lx = ((ix % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+        const lz = ((iz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+        chunk.setBlock(lx, iy, lz, id);
+
+        // Sınır komşu chunk'ları da güncelle
+        if (lx === 0) this._markDirty(cx - 1, cz);
+        if (lx === CHUNK_SIZE - 1) this._markDirty(cx + 1, cz);
+        if (lz === 0) this._markDirty(cx, cz - 1);
+        if (lz === CHUNK_SIZE - 1) this._markDirty(cx, cz + 1);
+
+        if (!fromNetwork) {
+          this.eventBus.emit('block:change', { x: ix, y: iy, z: iz, blockId: id });
+        }
+        return true;
+      }
+
+      _markDirty(cx, cz) {
+        const c = this.getChunk(cx, cz);
+        if (c) c.dirty = true;
+      }
+
+      updateChunksAround(px, pz) {
+        const pcx = Math.floor(px / CHUNK_SIZE);
+        const pcz = Math.floor(pz / CHUNK_SIZE);
+        const needed = new Set();
+
+        for (let dx = -RENDER_DISTANCE; dx <= RENDER_DISTANCE; dx++) {
+          for (let dz = -RENDER_DISTANCE; dz <= RENDER_DISTANCE; dz++) {
+            const cx = pcx + dx;
+            const cz = pcz + dz;
+            const k = this._key(cx, cz);
+            needed.add(k);
+
+            if (!this.chunks.has(k)) {
+              const chunk = new Chunk(cx, cz, this);
+              chunk.generateTerrain(this.noise);
+              this.chunks.set(k, chunk);
+              // Komşuların sınır yüzlerini tazele
+              this._markDirty(cx - 1, cz);
+              this._markDirty(cx + 1, cz);
+              this._markDirty(cx, cz - 1);
+              this._markDirty(cx, cz + 1);
+            }
+          }
+        }
+
+        // Uzak chunk'ları bellekten temizle
+        for (const [key, chunk] of this.chunks.entries()) {
+          if (!needed.has(key)) {
+            chunk.dispose(this.scene);
+            this.chunks.delete(key);
+          }
+        }
+
+        // Kare başına en fazla 2 chunk mesh'i ör (FPS düşüşünü önler)
+        let rebuilt = 0;
+        for (const chunk of this.chunks.values()) {
+          if (chunk.dirty) {
+            chunk.rebuildMesh(this.atlas, this.scene);
+            rebuilt++;
+            if (rebuilt >= 2) break;
+          }
+        }
+      }
+
+      // 3D DDA Hızlı Voxel Raycast (Blok Kırma / Koyma Hedefleme)
+      raycast(origin, dir, maxDist = 6) {
+        let x = Math.floor(origin.x);
+        let y = Math.floor(origin.y);
+        let z = Math.floor(origin.z);
+
+        const stepX = dir.x > 0 ? 1 : -1;
+        const stepY = dir.y > 0 ? 1 : -1;
+        const stepZ = dir.z > 0 ? 1 : -1;
+
+        const tDeltaX = dir.x !== 0 ? Math.abs(1 / dir.x) : 1e9;
+        const tDeltaY = dir.y !== 0 ? Math.abs(1 / dir.y) : 1e9;
+        const tDeltaZ = dir.z !== 0 ? Math.abs(1 / dir.z) : 1e9;
+
+        let tMaxX = dir.x > 0 ? (x + 1 - origin.x) * tDeltaX : (origin.x - x) * tDeltaX;
+        let tMaxY = dir.y > 0 ? (y + 1 - origin.y) * tDeltaY : (origin.y - y) * tDeltaY;
+        let tMaxZ = dir.z > 0 ? (z + 1 - origin.z) * tDeltaZ : (origin.z - z) * tDeltaZ;
+
+        let nx = 0, ny = 0, nz = 0;
+        let dist = 0;
+
+        while (dist <= maxDist) {
+          const blockId = this.getBlock(x, y, z);
+          if (blockId !== BLOCKS.AIR && blockId !== BLOCKS.WATER) {
+            return { x, y, z, nx, ny, nz, blockId };
+          }
+
+          if (tMaxX < tMaxY) {
+            if (tMaxX < tMaxZ) {
+              dist = tMaxX; tMaxX += tDeltaX; x += stepX;
+              nx = -stepX; ny = 0; nz = 0;
+            } else {
+              dist = tMaxZ; tMaxZ += tDeltaZ; z += stepZ;
+              nx = 0; ny = 0; nz = -stepZ;
+            }
+          } else {
+            if (tMaxY < tMaxZ) {
+              dist = tMaxY; tMaxY += tDeltaY; y += stepY;
+              nx = 0; ny = -stepY; nz = 0;
+            } else {
+              dist = tMaxZ; tMaxZ += tDeltaZ; z += stepZ;
+              nx = 0; ny = 0; nz = -stepZ;
+            }
+          }
+        }
+        return null;
+      }
+    }
+
+    /* =========================================================================
+     * 6. ÇOKLU PLATFORM GİRDİ YÖNETİCİSİ (PC + Mobil/Tablet Joystick & Butonlar)
+     * ========================================================================= */
+    class InputManager {
+      constructor(canvas, eventBus) {
+        this.canvas = canvas;
+        this.eventBus = eventBus;
+
+        this.keys = new Set();
+        this.moveInput = { x: 0, y: 0 }; // x: sağ/sol, y: ileri/geri
+        this.jumpRequested = false;
+        this.yaw = 0;
+        this.pitch = 0;
+        this.isPointerLocked = false;
+
+        this.isTouchDevice = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+        this.mobileHudEl = document.getElementById('mobile-controls');
+        if (this.isTouchDevice) {
+          this.mobileHudEl.classList.add('visible');
+          document.getElementById('desktop-overlay').classList.add('hidden');
+        }
+
+        this._setupDesktop();
+        this._setupMobile();
+      }
+
+      _setupDesktop() {
+        const overlay = document.getElementById('desktop-overlay');
+        const startBtn = document.getElementById('start-btn');
+
+        startBtn.addEventListener('click', () => {
+          this.canvas.requestPointerLock?.();
+          overlay.classList.add('hidden');
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+          this.isPointerLocked = document.pointerLockElement === this.canvas;
+          if (!this.isPointerLocked && !this.isTouchDevice && !this.mobileHudEl.classList.contains('visible')) {
+            overlay.classList.remove('hidden');
+          }
+        });
+
+        window.addEventListener('keydown', (e) => {
+          this.keys.add(e.code);
+          if (e.code === 'Space') this.jumpRequested = true;
+          if (['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
+            this.eventBus.emit('hotbar:select', Number(e.code.replace('Digit', '')) - 1);
+          }
+        });
+
+        window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+
+        window.addEventListener('mousemove', (e) => {
+          if (!this.isPointerLocked) return;
+          this._applyLookDelta(e.movementX * 0.0022, e.movementY * 0.0022);
+        });
+
+        this.canvas.addEventListener('mousedown', (e) => {
+          if (!this.isPointerLocked) return;
+          if (e.button === 0) this.eventBus.emit('action:break');
+          if (e.button === 2) this.eventBus.emit('action:place');
+        });
+
+        this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        // Masaüstünde mobil HUD önizleme butonu
+        document.getElementById('toggle-touch-btn').addEventListener('click', () => {
+          this.mobileHudEl.classList.toggle('visible');
+        });
+      }
+
+      _setupMobile() {
+        const joyZone = document.getElementById('joystick-zone');
+        const knob = document.getElementById('joystick-knob');
+        const lookZone = document.getElementById('look-zone');
+
+        let joyTouchId = null;
+        let joyCenter = { x: 0, y: 0 };
+        const maxRadius = 42;
+
+        joyZone.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          const t = e.changedTouches[0];
+          joyTouchId = t.identifier;
+          const rect = joyZone.getBoundingClientRect();
+          joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+          this._updateJoystick(t, joyCenter, maxRadius, knob);
+        }, { passive: false });
+
+        joyZone.addEventListener('touchmove', (e) => {
+          e.preventDefault();
+          for (const t of e.changedTouches) {
+            if (t.identifier === joyTouchId) {
+              this._updateJoystick(t, joyCenter, maxRadius, knob);
+            }
+          }
+        }, { passive: false });
+
+        const resetJoy = (e) => {
+          for (const t of e.changedTouches) {
+            if (t.identifier === joyTouchId) {
+              joyTouchId = null;
+              this.moveInput.x = 0;
+              this.moveInput.y = 0;
+              knob.style.transform = 'translate(0px, 0px)';
+            }
+          }
+        };
+        joyZone.addEventListener('touchend', resetJoy);
+        joyZone.addEventListener('touchcancel', resetJoy);
+
+        // Sağ ekran dokunmatik kamera bakışı
+        let lookTouchId = null;
+        let lastLook = { x: 0, y: 0 };
+
+        lookZone.addEventListener('touchstart', (e) => {
+          if (lookTouchId !== null) return;
+          const t = e.changedTouches[0];
+          lookTouchId = t.identifier;
+          lastLook = { x: t.clientX, y: t.clientY };
+        }, { passive: true });
+
+        lookZone.addEventListener('touchmove', (e) => {
+          for (const t of e.changedTouches) {
+            if (t.identifier === lookTouchId) {
+              const dx = t.clientX - lastLook.x;
+              const dy = t.clientY - lastLook.y;
+              lastLook = { x: t.clientX, y: t.clientY };
+              this._applyLookDelta(dx * 0.005, dy * 0.005);
+            }
+          }
+        }, { passive: true });
+
+        const endLook = (e) => {
+          for (const t of e.changedTouches) {
+            if (t.identifier === lookTouchId) lookTouchId = null;
+          }
+        };
+        lookZone.addEventListener('touchend', endLook);
+        lookZone.addEventListener('touchcancel', endLook);
+
+        // Aksiyon Butonları
+        document.getElementById('btn-jump').addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          this.jumpRequested = true;
+        }, { passive: false });
+
+        document.getElementById('btn-break').addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          this.eventBus.emit('action:break');
+        }, { passive: false });
+
+        document.getElementById('btn-place').addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          this.eventBus.emit('action:place');
+        }, { passive: false });
+      }
+
+      _updateJoystick(touch, center, maxR, knob) {
+        let dx = touch.clientX - center.x;
+        let dy = touch.clientY - center.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        knob.style.transform = `translate(${dx}px, ${dy}px)`;
+        this.moveInput.x = dx / maxR;
+        this.moveInput.y = -dy / maxR; // Yukarı sürükleme = ileri (+1)
+      }
+
+      _applyLookDelta(dyaw, dpitch) {
+        this.yaw -= dyaw;
+        this.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, this.pitch - dpitch));
+      }
+
+      getMovementVector() {
+        let x = this.moveInput.x;
+        let y = this.moveInput.y;
+
+        if (this.keys.has('KeyD')) x += 1;
+        if (this.keys.has('KeyA')) x -= 1;
+        if (this.keys.has('KeyW')) y += 1;
+        if (this.keys.has('KeyS')) y -= 1;
+
+        const len = Math.hypot(x, y);
+        if (len > 1) { x /= len; y /= len; }
+        return { x, y };
+      }
+    }
+
+    /* =========================================================================
+     * 7. OYUNCU FİZİK VE ÇARPIŞMA KONTROLÜ (AABB)
+     * ========================================================================= */
+    class PlayerController {
+      constructor(world, input, camera, eventBus) {
+        this.world = world;
+        this.input = input;
+        this.camera = camera;
+        this.eventBus = eventBus;
+
+        this.position = new THREE.Vector3(2.5, 22, 2.5);
+        this.velocity = new THREE.Vector3(0, 0, 0);
+        this.radius = 0.3;
+        this.height = 1.75;
+        this.eyeOffset = 1.55;
+        this.onGround = false;
+
+        this._syncTimer = 0;
+      }
+
+      _collides(pos) {
+        const minX = Math.floor(pos.x - this.radius);
+        const maxX = Math.floor(pos.x + this.radius);
+        const minY = Math.floor(pos.y);
+        const maxY = Math.floor(pos.y + this.height);
+        const minZ = Math.floor(pos.z - this.radius);
+        const maxZ = Math.floor(pos.z + this.radius);
+
+        for (let y = minY; y <= maxY; y++) {
+          for (let z = minZ; z <= maxZ; z++) {
+            for (let x = minX; x <= maxX; x++) {
+              const b = this.world.getBlock(x, y, z);
+              if (b !== BLOCKS.AIR && BLOCK_META[b]?.solid) {
+                return true;
+              }
+            }
+          }
+        }
+        return false;
+      }
+
+      isInsideAABB(bx, by, bz) {
+        return (
+          bx + 1 > this.position.x - this.radius && bx < this.position.x + this.radius &&
+          by + 1 > this.position.y && by < this.position.y + this.height &&
+          bz + 1 > this.position.z - this.radius && bz < this.position.z + this.radius
+        );
+      }
+
+      update(dt) {
+        const clampedDt = Math.min(dt, 0.05);
+        const move = this.input.getMovementVector();
+
+        // Kamera bakış yönüne göre yatay düzlemde hareket vektörü
+        const forward = new THREE.Vector3(-Math.sin(this.input.yaw), 0, -Math.cos(this.input.yaw));
+        const right = new THREE.Vector3(Math.cos(this.input.yaw), 0, -Math.sin(this.input.yaw));
+
+        const speed = 6.0;
+        const wishDir = new THREE.Vector3()
+          .addScaledVector(forward, move.y)
+          .addScaledVector(right, move.x);
+
+        this.velocity.x = wishDir.x * speed;
+        this.velocity.z = wishDir.z * speed;
+
+        // Su içinde yüzme / yerçekimi kontrolü
+        const inWater = this.world.getBlock(
+          Math.floor(this.position.x),
+          Math.floor(this.position.y + 0.5),
+          Math.floor(this.position.z)
+        ) === BLOCKS.WATER;
+
+        if (inWater) {
+          this.velocity.y -= 8.0 * clampedDt;
+          if (this.input.jumpRequested) this.velocity.y = 4.5;
+          this.velocity.y = Math.max(this.velocity.y, -3.5);
+        } else {
+          this.velocity.y -= 24.0 * clampedDt;
+          if (this.input.jumpRequested && this.onGround) {
+            this.velocity.y = 8.4;
+            this.onGround = false;
+          }
+        }
+        this.input.jumpRequested = false;
+
+        // Eksen bazlı çarpışma çözümü
+        const nextPos = this.position.clone();
+        nextPos.x += this.velocity.x * clampedDt;
+        if (!this._collides(nextPos)) this.position.x = nextPos.x;
+
+        nextPos.copy(this.position);
+        nextPos.z += this.velocity.z * clampedDt;
+        if (!this._collides(nextPos)) this.position.z = nextPos.z;
+
+        nextPos.copy(this.position);
+        nextPos.y += this.velocity.y * clampedDt;
+        if (!this._collides(nextPos)) {
+          this.position.y = nextPos.y;
+          this.onGround = false;
+        } else {
+          if (this.velocity.y < 0) this.onGround = true;
+          this.velocity.y = 0;
+        }
+
+        // Kamera güncelle
+        this.camera.position.set(this.position.x, this.position.y + this.eyeOffset, this.position.z);
+        this.camera.rotation.order = 'YXZ';
+        this.camera.rotation.y = this.input.yaw;
+        this.camera.rotation.x = this.input.pitch;
+
+        // Multiplayer senkronizasyon kancası (20 Hz)
+        this._syncTimer += clampedDt;
+        if (this._syncTimer >= 0.05) {
+          this._syncTimer = 0;
+          this.eventBus.emit('player:move', {
+            x: this.position.x,
+            y: this.position.y,
+            z: this.position.z,
+            yaw: this.input.yaw,
+            pitch: this.input.pitch
+          });
+        }
+      }
+    }
+
+    /* =========================================================================
+     * 8. GELECEK ENTEGRASYON KANCALARI (HOOKS)
+     * ========================================================================= */
+
+    /**
+     * [HOOK] Çoklu Oyuncu (Multiplayer - Socket.io) Altyapı İskeleti
+     * İleride `io('https://sunucu-adresi')` bağlantısı bu sınıfa yerleştirilecektir.
+     */
+    class NetworkManager {
+      constructor(eventBus, world) {
+        this.eventBus = eventBus;
+        this.world = world;
+        this.socket = null;
+        this.remotePlayers = new Map();
+
+        this._bindLocalEvents();
+      }
+
+      connect(serverUrl) {
+        // TODO [MULTIPLAYER]: Socket.io istemcisini başlat:
+        // this.socket = io(serverUrl);
+        // this.socket.on('player:update', (data) => this.onRemotePlayerUpdate(data));
+        // this.socket.on('block:update', (data) => this.onRemoteBlockUpdate(data));
+        console.info(`[NetworkManager Hook] Bağlantı hazır: ${serverUrl}`);
+      }
+
+      _bindLocalEvents() {
+        this.eventBus.on('player:move', (transform) => {
+          // TODO [MULTIPLAYER]: Sunucuya oyuncu konumunu gönder:
+          // if (this.socket?.connected) this.socket.emit('player:move', transform);
+        });
+
+        this.eventBus.on('block:change', (change) => {
+          // TODO [MULTIPLAYER]: Sunucuya blok değişimini yayınla:
+          // if (this.socket?.connected) this.socket.emit('block:change', change);
+        });
+      }
+
+      onRemotePlayerUpdate(playerData) {
+        // TODO [MULTIPLAYER]: Diğer oyuncuların 3D avatar mesh'lerini sahnede interpolasyon ile güncelle
+      }
+
+      onRemoteBlockUpdate({ x, y, z, blockId }) {
+        this.world.setBlock(x, y, z, blockId, true);
+      }
+    }
+
+    /**
+     * [HOOK] Eğitim Kapıları (Matematik / İngilizce Modülü) İskeleti
+     * Oyuncu GATE (Kapı) bloğuna tıkladığında veya belirli bir koordinat bölgesine
+     * girdiğinde soru modalını tetikler; doğru cevapta kapıyı açar / ödül verir.
+     */
+    class EducationManager {
+      constructor(eventBus, world) {
+        this.eventBus = eventBus;
+        this.world = world;
+        this.modal = document.getElementById('edu-modal');
+        this.titleEl = document.getElementById('edu-title');
+        this.questionEl = document.getElementById('edu-question');
+
+        document.getElementById('edu-close-btn').addEventListener('click', () => this.closeModal());
+        document.getElementById('test-edu-btn').addEventListener('click', () => {
+          this.triggerGate('MATH', { x: 4, y: 12, z: 4 });
+        });
+      }
+
+      triggerGate(subject = 'MATH', coords = null) {
+        // TODO [EDUCATION]: İleride soru bankası / REST API'den dinamik soru çek:
+        // subject: 'MATH' | 'ENGLISH'
+        if (subject === 'MATH') {
+          this.titleEl.textContent = 'Matematik Kapısı (Hook)';
+          this.questionEl.textContent = 'Örnek Soru: 7 x 8 = ? (Cevap doğruysa kapı bloğu açılacak.)';
+        } else {
+          this.titleEl.textContent = 'İngilizce Kapısı (Hook)';
+          this.questionEl.textContent = 'Örnek Soru: "Apple" kelimesinin Türkçesi nedir?';
+        }
+        this.modal.classList.add('open');
+        if (document.pointerLockElement) document.exitPointerLock();
+      }
+
+      onAnswerSuccess(coords) {
+        // TODO [EDUCATION]: Doğru cevap sonrası kapı bloğunu kaldır veya ödül bloğu ver
+        if (coords) this.world.setBlock(coords.x, coords.y, coords.z, BLOCKS.AIR);
+        this.closeModal();
+      }
+
+      closeModal() {
+        this.modal.classList.remove('open');
+      }
+    }
+
+    /* =========================================================================
+     * 9. ANA VOXEL MOTORU (Orchestrator & Plugin Desteği)
+     * ========================================================================= */
+    class VoxelEngine {
+      constructor() {
+        this.canvas = document.getElementById('game-canvas');
+        this.eventBus = new EventBus();
+        this.plugins = [];
+
+        this._initRenderer();
+        this._initScene();
+
+        this.atlas = new TextureAtlas();
+        this.world = new World(this.scene, this.atlas, this.eventBus);
+        this.input = new InputManager(this.canvas, this.inputBus || this.eventBus);
+        this.player = new PlayerController(this.world, this.input, this.camera, this.eventBus);
+
+        // Gelecek Entegrasyon Yöneticileri
+        this.network = new NetworkManager(this.eventBus, this.world);
+        this.education = new EducationManager(this.eventBus, this.world);
+
+        this.hotbarBlocks = [BLOCKS.GRASS, BLOCKS.DIRT, BLOCKS.STONE, BLOCKS.WATER];
+        this.selectedSlot = 0;
+
+        this._initHotbar();
+        this._initHighlightBox();
+        this._bindActions();
+
+        this.lastTime = performance.now();
+        this.debugEl = document.getElementById('debug-info');
+
+        // Başlangıç chunk'larını hemen yükle
+        this.world.updateChunksAround(this.player.position.x, this.player.position.z);
+        this._loop();
+      }
+
+      // Eklenti (Plugin) kayıt sistemi
+      registerPlugin(plugin) {
+        this.plugins.push(plugin);
+        plugin.init?.(this);
+      }
+
+      _initRenderer() {
+        this.renderer = new THREE.WebGLRenderer({
+          canvas: this.canvas,
+          antialias: false,
+          powerPreference: 'high-performance'
+        });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+        window.addEventListener('resize', () => {
+          this.camera.aspect = window.innerWidth / window.innerHeight;
+          this.camera.updateProjectionMatrix();
+          this.renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+      }
+
+      _initScene() {
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color('#87ceeb');
+        this.scene.fog = new THREE.Fog('#87ceeb', 24, 52);
+
+        this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 100);
+
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x475569, 0.85);
+        this.scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.75);
+        dirLight.position.set(30, 50, 20);
+        this.scene.add(dirLight);
+      }
+
+      _initHighlightBox() {
+        const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004));
+        const mat = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.65 });
+        this.highlightBox = new THREE.LineSegments(geo, mat);
+        this.highlightBox.visible = false;
+        this.scene.add(this.highlightBox);
+      }
+
+      _initHotbar() {
+        const hotbarEl = document.getElementById('hotbar');
+        this.hotbarBlocks.forEach((blockId, idx) => {
+          const meta = BLOCK_META[blockId];
+          const slot = document.createElement('div');
+          slot.className = `hotbar-slot ${idx === 0 ? 'active' : ''}`;
+          slot.innerHTML = `
+            <span class="slot-key">${idx + 1}</span>
+            <div class="slot-swatch" style="background:${meta.color}"></div>
+            <span class="slot-label">${meta.name}</span>
+          `;
+          slot.addEventListener('click', () => this.selectHotbar(idx));
+          hotbarEl.appendChild(slot);
+        });
+
+        this.eventBus.on('hotbar:select', (idx) => this.selectHotbar(idx));
+      }
+
+      selectHotbar(idx) {
+        if (idx < 0 || idx >= this.hotbarBlocks.length) return;
+        this.selectedSlot = idx;
+        document.querySelectorAll('.hotbar-slot').forEach((el, i) => {
+          el.classList.toggle('active', i === idx);
+        });
+      }
+
+      _getLookTarget() {
+        const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+        return this.world.raycast(this.camera.position, dir, 6);
+      }
+
+      _bindActions() {
+        this.eventBus.on('action:break', () => {
+          const hit = this._getLookTarget();
+          if (!hit) return;
+
+          // Eğer kırılan/etkileşime geçilen blok Eğitim Kapısı ise soru modalını tetikle
+          if (hit.blockId === BLOCKS.GATE) {
+            this.education.triggerGate('MATH', hit);
+            return;
+          }
+          this.world.setBlock(hit.x, hit.y, hit.z, BLOCKS.AIR);
+        });
+
+        this.eventBus.on('action:place', () => {
+          const hit = this._getLookTarget();
+          if (!hit) return;
+          const px = hit.x + hit.nx;
+          const py = hit.y + hit.ny;
+          const pz = hit.z + hit.nz;
+          const blockId = this.hotbarBlocks[this.selectedSlot];
+
+          // Oyuncunun kendi içine katı blok koymasını engelle
+          if (BLOCK_META[blockId].solid && this.player.isInsideAABB(px, py, pz)) return;
+          this.world.setBlock(px, py, pz, blockId);
+        });
+      }
+
+      _loop = () => {
+        requestAnimationFrame(this._loop);
+
+        const now = performance.now();
+        const dt = (now - this.lastTime) / 1000;
+        this.lastTime = now;
+
+        this.player.update(dt);
+        this.world.updateChunksAround(this.player.position.x, this.player.position.z);
+
+        // Hedeflenen bloğu çerçevele
+        const hit = this._getLookTarget();
+        if (hit) {
+          this.highlightBox.visible = true;
+          this.highlightBox.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
+        } else {
+          this.highlightBox.visible = false;
+        }
+
+        // Kayıtlı eklentileri güncelle
+        for (const plugin of this.plugins) {
+          plugin.onUpdate?.(dt);
+        }
+
+        this.renderer.render(this.scene, this.camera);
+
+        // Basit telemetri
+        const p = this.player.position;
+        this.debugEl.textContent =
+          `X:${p.x.toFixed(1)} Y:${p.y.toFixed(1)} Z:${p.z.toFixed(1)} | Chunk: ${this.world.chunks.size}`;
+      };
+    }
+
+    // Motoru Başlat
+    window.voxelEngine = new VoxelEngine();
+  </script>
+</body>
+</html>

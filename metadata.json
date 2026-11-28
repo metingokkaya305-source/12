@@ -1,0 +1,8 @@
+{
+  "name": "Voxel EduEngine 2.4",
+  "description": "Modüler 3D açık dünya voxel motoru — raycasting ile tıklayarak blok koyma ve basılı tutarak blok kırma.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
